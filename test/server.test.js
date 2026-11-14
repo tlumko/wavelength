@@ -404,3 +404,39 @@ test('host can force past reveal; others cannot', async () => {
     await closeAll(ctx, clients);
   }
 });
+
+test('competitive mode: personal scores, author gets half per guesser', async () => {
+  const ctx = await setup();
+  const clients = await lobby(ctx, ['Anna', 'Bob', 'Cleo']);
+  const [host, bob, cleo] = clients;
+  try {
+    await bob.expectError({ t: 'mode', mode: 'competitive' }, 'not_host');
+    await host.expectError({ t: 'mode', mode: 'solo' }, 'bad_message');
+    host.send({ t: 'mode', mode: 'competitive' });
+    await waitAll(clients, (c) => c.state.mode === 'competitive');
+    host.send({ t: 'start' });
+    await waitAll(clients, (c) => c.state.phase === 'writing');
+    await host.expectError({ t: 'mode', mode: 'coop' }, 'bad_phase');
+    for (const c of clients) c.send({ t: 'submit', clues: ['a', '', ''] });
+    await waitAll(clients, (c) => c.state.phase === 'voting');
+
+    assert.equal(host.state.round.task.authorId, host.id);
+    const { target } = host.state.round.task;
+    const dir = target <= 90 ? 1 : -1;
+    bob.send({ t: 'lock', locked: true, angle: target + dir * 2 }); // 4 points
+    cleo.send({ t: 'lock', locked: true, angle: target + dir * 15 }); // 2 points
+    await waitAll(clients, (c) => c.state.phase === 'reveal');
+    const { result } = host.state.round;
+    assert.equal(result.teamAngle, null);
+    assert.deepEqual(result.scores, { [bob.id]: 4, [cleo.id]: 2, [host.id]: 3 });
+    const scores = Object.fromEntries(host.state.players.map((p) => [p.id, p.score]));
+    assert.deepEqual(scores, { [host.id]: 3, [bob.id]: 4, [cleo.id]: 2 });
+    await waitAll(clients, (c) => c.state.round.reactions);
+    assert.ok(bob.state.round.reactions.includes('🎯')); // own bullseye
+    assert.ok(host.state.round.reactions.includes('🎯')); // author: best guess
+    assert.ok(cleo.state.round.reactions.includes('😅')); // own 2-pointer
+    await cleo.expectError({ t: 'react', emoji: '🎯' }, 'bad_message');
+  } finally {
+    await closeAll(ctx, clients);
+  }
+});

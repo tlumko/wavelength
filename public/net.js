@@ -377,6 +377,7 @@ function act(obj) {
   return ok;
 }
 export const startGame = () => act({ t: 'start' });
+export const setMode = (mode) => act({ t: 'mode', mode });
 export const saveDraft = (clues) => rawSend({ t: 'draft', clues });
 export const submitClues = (clues) => act({ t: 'submit', clues });
 export const sendVote = (angle) => rawSend({ t: 'vote', angle });

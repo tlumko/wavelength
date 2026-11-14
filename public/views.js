@@ -6,6 +6,7 @@ import {
   joinRoom,
   leaveRoom,
   startGame,
+  setMode,
   saveDraft,
   submitClues,
   sendVote,
@@ -86,6 +87,9 @@ function LeaveButton({ ask }) {
   return html`<button class="btn btn-ghost" onClick=${onClick}>Вийти з гри</button>`;
 }
 
+const isComp = (g) => g.mode === 'competitive';
+const MODES = { coop: 'Кооператив', competitive: 'Змагання' };
+
 function ForceButton({ g, label }) {
   return isHost(g) && html`<button class="btn force-btn" onClick=${forceAdvance}>${label}</button>`;
 }
@@ -125,7 +129,7 @@ function Home({ s }) {
     <header class="hero">
       <h1>На одній хвилі</h1>
       <p class="muted">Вгадайте, куди вказує підказка на шкалі.</p>
-      <p class="muted">Граємо разом, рахунок спільний.</p>
+      <p class="muted">Граємо разом або один проти одного.</p>
     </header>
     <section class="card">
       <label class="field">
@@ -213,6 +217,19 @@ function Lobby({ g }) {
         )}
       </ul>
       <p class="muted small">Кожен гравець придумує ${cfg.cluesPerPlayer} підказки. Потім разом вгадуєте чужі.</p>
+    </section>
+    <section class="card">
+      <h2>Режим</h2>
+      ${isHost(g)
+        ? html`<div class="join-row" role="group" aria-label="Режим гри">
+            ${Object.entries(MODES).map(
+              ([m, label]) => html`<button key=${m} class=${'btn ' + (g.mode === m ? 'btn-primary' : 'btn-ghost')} aria-pressed=${g.mode === m} onClick=${() => setMode(m)}>${label}</button>`
+            )}
+          </div>`
+        : html`<p class="big-text">${MODES[g.mode] || MODES.coop}</p>`}
+      <p class="muted small">${isComp(g)
+        ? 'Кожен грає за себе. Автор підказки отримує 2 бали за кожне влучання в яблучко і 1 бал за кожне влучання поруч.'
+        : 'Рахунок спільний: бали дає середня стрілка команди.'}</p>
     </section>
     <section class="actions">
       ${isHost(g)
@@ -391,7 +408,7 @@ function Voting({ g }) {
   if (!isAuthor) needles.push(needleFor(g, g.you, angle, locked, true));
   const counted = (r.votes || []).filter((v) => v.playerId !== g.you).map((v) => v.angle);
   if (!isAuthor && (myVote || lastSent.current)) counted.push(angle);
-  const teamAngle = counted.length ? counted.reduce((a, b) => a + b, 0) / counted.length : null;
+  const teamAngle = counted.length && !isComp(g) ? counted.reduce((a, b) => a + b, 0) / counted.length : null;
 
   const guessers = (g.players || []).filter((p) => p.id !== task.authorId && !p.left);
   const lockedCount = guessers.filter((p) => {
@@ -453,6 +470,8 @@ function Reveal({ g }) {
   const ready = r.ready || [];
   const connected = (g.players || []).filter((p) => p.connected);
   const readyCount = connected.filter((p) => ready.includes(p.id)).length;
+  const mine = res ? (res.scores ? res.scores[g.you] || 0 : res.points) : 0;
+  const flames = res && (res.scores ? task.authorId !== g.you && mine === 4 : res.points === 4);
 
   return html`<main class="screen reveal">
     <header class="topbar">
@@ -472,10 +491,10 @@ function Reveal({ g }) {
         label="Результат"
       />
       <${SpectrumLabels} left=${task.left} right=${task.right} />
-      ${res && res.points === 4 && html`<${Flames} key=${task.id} />`}
+      ${flames && html`<${Flames} key=${task.id} />`}
       ${res &&
       html`<div class="result">
-        <div class="points pop">+${res.points} <span>${pointsWord(res.points)}</span></div>
+        <div class="points pop">+${mine} <span>${pointsWord(mine)}</span></div>
       </div>`}
       <${Reactions} list=${r.reactions} />
     </section>
@@ -543,25 +562,40 @@ function Summary({ g }) {
     };
   }, [step]);
 
-  const pointsOf = (x) => (x.result ? x.result.points : 0);
+  const comp = isComp(g);
+  const pointsOf = (x) => (!x.result ? 0 : comp ? (x.result.scores || {})[x.authorId] || 0 : x.result.points);
+  const board = [...(g.players || [])].sort((a, b) => b.score - a.score);
   const shown = tasks.slice(0, step + 1);
   const score = shown.reduce((s, x) => s + pointsOf(x), 0);
   const pct = sm.maxScore ? Math.round((sm.score / sm.maxScore) * 100) : 0;
   const res = t && t.result;
 
   return html`<main class="screen summary">
-    <section class="card center">
-      <p class="muted">${done ? 'Підсумок гри' : step + 1 + ' / ' + tasks.length}</p>
-      <div class="score big">${score}<span class="of">/${sm.maxScore}</span></div>
-    </section>
+    ${comp
+      ? html`<section class="card">
+          <h2>Таблиця лідерів</h2>
+          <ol class="players">
+            ${board.map(
+              (p) => html`<li key=${p.id} class="player-row">
+                <${Avatar} name=${p.name} color=${p.color} />
+                <span class="pname">${p.name}${p.id === g.you ? ' (ви)' : ''}</span>
+                <b>${p.score}</b>
+              </li>`
+            )}
+          </ol>
+        </section>`
+      : html`<section class="card center">
+          <p class="muted">${done ? 'Підсумок гри' : step + 1 + ' / ' + tasks.length}</p>
+          <div class="score big">${score}<span class="of">/${sm.maxScore}</span></div>
+        </section>`}
     <div class="replay">
-      <div class="vgauge" role="progressbar" aria-valuemin="0" aria-valuemax=${sm.maxScore} aria-valuenow=${score}>
+      ${!comp && html`<div class="vgauge" role="progressbar" aria-valuemin="0" aria-valuemax=${sm.maxScore} aria-valuenow=${score}>
         <i class="vgauge-bands dim"></i>
         <i class="vgauge-bands" style=${{ '--fill': (sm.maxScore ? (score / sm.maxScore) * 100 : 0) + '%' }}></i>
         ${sm.maxScore > 0 &&
         shown.map((x) => html`<i key=${x.id} class="vgauge-seg" style=${{ height: (pointsOf(x) / sm.maxScore) * 100 + '%' }}></i>`)}
         ${VERDICT_MARKS.map((m) => html`<span key=${m} class="vgauge-mark" style=${{ bottom: m + '%' }}>${verdictFor(m)}</span>`)}
-      </div>
+      </div>`}
       ${t &&
       html`<section class=${'card task-sum fade-in' + (leaving ? ' fade-away' : '')} key=${t.id}>
         <${ClueReactions} events=${t.events} />
@@ -576,7 +610,7 @@ function Summary({ g }) {
         <p class="clue-text small-clue">${t.clue}</p>
         <p class="muted small center-text">${nameOf(g, t.authorId)} · <b class="pop step-points">+${pointsOf(t)}</b> ${pointsWord(pointsOf(t))}</p>
       </section>`}
-      ${done &&
+      ${done && !comp &&
       html`<section class="card center final fade-in">
         <p class="verdict big-verdict pop">${verdictFor(pct)}</p>
         <p class="muted small">${pct}% від максимуму</p>

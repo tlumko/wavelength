@@ -1,8 +1,9 @@
 # Wavelength
 
-A small cooperative party game for 2–12 players, played in the browser (use voice chat alongside).
-Each player gets secret targets on a 180° dial and writes clues; the team then guesses every
-clue's target. The closer the team's average guess, the more points.
+A small party game for 2–12 players, played in the browser (use voice chat alongside).
+Each player gets secret targets on a 180° dial and writes clues; the others then guess every
+clue's target. Two modes: **cooperative** (default; the closer the team's average guess, the more shared points)
+and **competitive** (everyone scores their own guess, see below).
 
 Node + Express + `ws` on the backend (in-memory, no database), Preact + htm on the frontend
 (plain ES modules, **no build step**).
@@ -20,7 +21,7 @@ Open two or more tabs, create a game in one and join with the 4-digit code (or t
 
 ## How a game works
 
-1. **Lobby** – host shares the code, everyone enters a name. Host starts (minimum 2 players).
+1. **Lobby** – host shares the code, everyone enters a name. Host picks the mode (Кооператив / Змагання) and starts (minimum 2 players).
 2. **Writing** – each player gets secret tasks: a spectrum (e.g. *Гарячий — Холодний*) and a target on the dial.
    Clues per player: 3 for 2–3 players, 2 for 4–5, 1 for 6+. Tasks are shown one at a time (Далі / Назад,
    submit on the last one). One 6-minute timer for all of a player's clues;
@@ -34,10 +35,15 @@ Open two or more tabs, create a game in one and join with the 4-digit code (or t
    Zones: ±4° = 4 points, ±10° = 3, ±18° = 2, otherwise 0. Everyone taps "Далі" when done
    discussing; the next clue starts when all connected players are ready, or after 60 s.
    Players can tap reaction emojis (cheerful for a good score, mocking for a miss); they float up on everyone's screen.
+   **Competitive mode:** no team-average arrow during voting or reveal. Each guesser scores the zone of their own dial;
+   the clue's author gets half of each guesser's points, rounded down (2 per bullseye, 1 per 3- or 2-point guess).
+   Each player sees their own points for the round. Reaction emojis are per player: a guesser's follow
+   their own guess, the author's follow the best guess. Bullseye flames show only for the guessers who scored 4.
 5. **Summary** – a replay: clues one by one (4 s each, small dial) fading in and out, stacking segments in the author's colour in a vertical score
    gauge marked at the verdict thresholds. Each clue replays with the reaction emojis it collected on its reveal screen (they fly up inside the card,
    like they did live); there are no emojis left for the final total + verdict. Players can send reactions from a fixed emoji set (`summaryReactions`)
    throughout. Host can start a new game with the same players.
+   In competitive mode a leaderboard replaces the team score, gauge and verdict; the replay shows the author's points per clue.
 
 The server is the single source of truth: it holds the room state, generates tasks, and sends each
 player a snapshot. Targets are only sent to the clue's author until the reveal, so there is nothing to

@@ -50,6 +50,7 @@ export class Room {
     this.players = new Map(); // insertion order = join order
     this.hostId = null;
     this.phase = 'lobby';
+    this.mode = 'coop'; // 'coop' | 'competitive'
     this.tasks = [];
     this.roundIndex = 0;
     this.votes = new Map(); // playerId -> {angle, locked}
@@ -187,6 +188,7 @@ export class Room {
     switch (msg.t) {
       case 'ping': return this.send(p, { t: 'pong' });
       case 'start': return this.start(p);
+      case 'mode': return this.setMode(p, msg.mode);
       case 'draft': return this.saveClues(p, msg.clues, false);
       case 'submit': return this.saveClues(p, msg.clues, true);
       case 'vote': return this.vote(p, msg.angle);
@@ -204,6 +206,14 @@ export class Room {
   }
 
   // ---- lobby & writing ---------------------------------------------------
+
+  setMode(p, mode) {
+    this.requireHost(p);
+    if (this.phase !== 'lobby') throw new GameError('bad_phase');
+    if (mode !== 'coop' && mode !== 'competitive') throw new GameError('bad_message');
+    this.mode = mode;
+    this.broadcast();
+  }
 
   start(p) {
     this.requireHost(p);
@@ -329,14 +339,25 @@ export class Room {
     const task = this.task;
     const entries = [...this.votes.entries()];
     let result = { teamAngle: null, distance: null, points: 0, votes: {} };
-    if (entries.length) {
+    if (entries.length && this.mode === 'competitive') {
+      // Each guesser scores by their own distance; the author gets half (rounded down) of every guesser's points.
+      const scores = Object.fromEntries(entries.map(([id, v]) => [id, this.zonePoints(Math.abs(v.angle - task.target))]));
+      const own = Object.values(scores);
+      scores[task.authorId] = own.reduce((s, x) => s + Math.floor(x / 2), 0);
+      result = {
+        teamAngle: null,
+        distance: null,
+        points: Math.max(...own),
+        votes: Object.fromEntries(entries.map(([id, v]) => [id, v.angle])),
+        scores,
+      };
+    } else if (entries.length) {
       const teamAngle = round1(entries.reduce((s, [, v]) => s + v.angle, 0) / entries.length);
       const distance = round1(Math.abs(teamAngle - task.target));
-      const zone = [...this.cfg.zones].sort((a, b) => a.halfWidth - b.halfWidth).find((z) => distance <= z.halfWidth);
       result = {
         teamAngle,
         distance,
-        points: zone?.points ?? 0,
+        points: this.zonePoints(distance),
         votes: Object.fromEntries(entries.map(([id, v]) => [id, v.angle])),
       };
     }
@@ -346,6 +367,11 @@ export class Room {
     this.setDeadline(this.cfg.revealSeconds, () => this.nextRound());
     log('round_revealed', { round: this.roundIndex, points: result.points, voters: entries.length }, this.code);
     this.broadcast();
+  }
+
+  zonePoints(distance) {
+    const zone = [...this.cfg.zones].sort((a, b) => a.halfWidth - b.halfWidth).find((z) => distance <= z.halfWidth);
+    return zone?.points ?? 0;
   }
 
   // ---- host controls -----------------------------------------------------
@@ -370,10 +396,16 @@ export class Room {
     return reactions[keys.find((k) => k <= points) ?? keys.at(-1)];
   }
 
+  // Points that pick a player's reveal emoji set: own guess in competitive mode, the best guess for its author.
+  moodPoints(task, id) {
+    const { scores, points } = task.result;
+    return scores && id !== task.authorId ? scores[id] ?? 0 : points;
+  }
+
   react(p, emoji) {
     const allowed =
       this.phase === 'voting' ? this.cfg.votingReactions
-      : this.phase === 'reveal' ? this.reactionsFor(this.task.result.points)
+      : this.phase === 'reveal' ? this.reactionsFor(this.moodPoints(this.task, p.id))
       : this.phase === 'summary' ? this.cfg.summaryReactions
       : null;
     if (!allowed) throw new GameError('bad_phase');
@@ -462,6 +494,7 @@ export class Room {
       now: Date.now(),
       code: this.code,
       phase,
+      mode: this.mode,
       hostId: this.hostId,
       you: viewer.id,
       deadline: phase === 'writing' || phase === 'reveal' ? this.deadline : null,
@@ -481,6 +514,7 @@ export class Room {
         isHost: p.id === this.hostId,
         submitted: p.submitted,
         left: !!p.left,
+        score: this.tasks.reduce((s, t) => s + (t.result?.scores?.[p.id] ?? 0), 0),
       })),
     };
     if (phase === 'writing') {
@@ -505,7 +539,7 @@ export class Room {
       if (revealed) {
         s.round.result = t.result;
         s.round.ready = [...this.ready];
-        s.round.reactions = this.reactionsFor(t.result.points);
+        s.round.reactions = this.reactionsFor(this.moodPoints(t, viewer.id));
       }
     }
     if (phase === 'summary') {

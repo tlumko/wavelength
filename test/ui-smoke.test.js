@@ -43,7 +43,7 @@ const players = [
   { id: 'p3', name: 'Ірина', color: 2, connected: false, isHost: false, submitted: false },
 ];
 function snap(extra) {
-  return { t: 'state', now: Date.now(), code: '1234', phase: 'lobby', hostId: 'p1', you: 'p1', deadline: null, config, players, ...extra };
+  return { t: 'state', now: Date.now(), code: '1234', phase: 'lobby', mode: 'coop', hostId: 'p1', you: 'p1', deadline: null, config, players, ...extra };
 }
 const task = { id: 't1', authorId: 'p2', left: 'Гаряче', right: 'Холодне', clue: 'Борщ' };
 const result = { teamAngle: 80, distance: 7.5, points: 3, votes: { p1: 78, p3: 90 } };
@@ -123,6 +123,24 @@ test('Lobby (host) renders', async () => {
     assert.match(text, /Почати гру/);
     assert.match(text, /Скопіювати посилання/);
     assert.match(text, /Оля \(ви\)/);
+    const pressed = [...c.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent);
+    assert.deepEqual(pressed, ['Кооператив']);
+  });
+});
+
+test('Summary (competitive) shows a leaderboard instead of the team gauge', async () => {
+  const scored = players.map((p, i) => ({ ...p, score: [3, 7, 1][i] }));
+  const g = snap({
+    phase: 'summary',
+    mode: 'competitive',
+    players: scored,
+    summary: { score: 0, maxScore: 4, tasks: [{ ...task, id: 'a', target: 75, result: { ...result, scores: { p2: 2 } }, events: [] }], reactions: [] },
+  });
+  await mount(views.summary, { g }, (c, text) => {
+    assert.match(text, /Таблиця лідерів/);
+    assert.deepEqual([...c.querySelectorAll('ol.players .pname')].map((n) => n.textContent), ['Богдан', 'Оля (ви)', 'Ірина']);
+    assert.equal(c.querySelectorAll('.vgauge').length, 0);
+    assert.match(text, /\+2 бали/);
   });
 });
 
