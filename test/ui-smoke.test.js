@@ -18,6 +18,7 @@ before(async () => {
   def('document', w.document);
   def('localStorage', w.localStorage);
   def('location', w.location);
+  def('history', w.history);
   def('navigator', w.navigator);
   for (const k of ['Node', 'Element', 'HTMLElement', 'SVGElement', 'Event']) def(k, w[k]);
   P = await import('../public/vendor/preact-htm.js');
@@ -128,19 +129,24 @@ test('Lobby (host) renders', async () => {
   });
 });
 
-test('Summary (competitive) shows a leaderboard instead of the team gauge', async () => {
+test('Summary (competitive) fills per-player gauges, then shows the leaderboard; fast replay', async () => {
   const scored = players.map((p, i) => ({ ...p, score: [3, 7, 1][i] }));
-  const g = snap({
-    phase: 'summary',
-    mode: 'competitive',
-    players: scored,
-    summary: { score: 0, maxScore: 4, tasks: [{ ...task, id: 'a', target: 75, result: { ...result, scores: { p2: 2 } }, events: [] }], reactions: [] },
-  });
+  const summary = { score: 0, maxScore: 4, tasks: [{ ...task, id: 'a', target: 75, result: { ...result, scores: { p2: 2, p1: 3 } }, events: [] }], reactions: [] };
+  const g = snap({ phase: 'summary', mode: 'competitive', players: scored, summary });
   await mount(views.summary, { g }, (c, text) => {
-    assert.match(text, /Таблиця лідерів/);
-    assert.deepEqual([...c.querySelectorAll('ol.players .pname')].map((n) => n.textContent), ['Богдан', 'Оля (ви)', 'Ірина']);
+    assert.doesNotMatch(text, /Таблиця лідерів/);
     assert.equal(c.querySelectorAll('.vgauge').length, 0);
+    assert.deepEqual([...c.querySelectorAll('.pgauge b')].map((n) => n.textContent), ['3', '2', '0']);
     assert.match(text, /\+2 бали/);
+    assert.ok([...c.querySelectorAll('button')].some((b) => /Прискорити/.test(b.textContent)));
+  });
+  const fast = snap({ phase: 'summary', mode: 'competitive', players: scored, summary: { ...summary, fast: true } });
+  await mount(views.summary, { g: fast }, async (c) => {
+    assert.ok(![...c.querySelectorAll('button')].some((b) => /Прискорити/.test(b.textContent)));
+    await new Promise((r) => setTimeout(r, 400));
+    assert.match(c.textContent, /Таблиця лідерів/);
+    assert.equal(c.querySelectorAll('.pgauge').length, 0);
+    assert.deepEqual([...c.querySelectorAll('ol.players .pname')].map((n) => n.textContent), ['Богдан', 'Оля (ви)', 'Ірина']);
   });
 });
 
@@ -324,4 +330,32 @@ test('Summary replays clues one by one, then shows the verdict', async () => {
     assert.equal(c.querySelectorAll('svg.dial').length, 0);
     assert.equal(c.querySelectorAll('button.reaction').length, 1);
   });
+});
+
+test('bad_session message drops a dead room even if the close code is lost', async () => {
+  const net = await import('../public/net.js');
+  const socks = [];
+  globalThis.WebSocket = class {
+    constructor() {
+      socks.push(this);
+      this.readyState = 1;
+    }
+    send() {}
+    close() {}
+  };
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ code: '4321', token: 't', playerId: 'p' }) });
+  location.hash = '#4321';
+  try {
+    await net.joinRoom('4321', 'Оля');
+    assert.equal(net.getState().session.code, '4321');
+    socks[0].onmessage({ data: JSON.stringify({ t: 'error', code: 'bad_session' }) });
+    const s = net.getState();
+    assert.equal(s.session, null);
+    assert.equal(s.conn, 'idle');
+    assert.equal(s.prefill, '');
+    assert.equal(location.hash, '');
+  } finally {
+    delete globalThis.WebSocket;
+    delete globalThis.fetch;
+  }
 });

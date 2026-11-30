@@ -196,6 +196,7 @@ export class Room {
       case 'advance': return this.advance(p, msg.force === true);
       case 'react': return this.react(p, msg.emoji);
       case 'new_game': return this.newGame(p);
+      case 'fast': return this.fastReplay(p);
       case 'leave': return this.leave(p);
       default: throw new GameError('bad_message');
     }
@@ -450,7 +451,15 @@ export class Room {
     this.tasks = [];
     this.roundIndex = 0;
     this.votes = new Map();
+    this.fast = false;
     this.phase = 'lobby';
+    this.broadcast();
+  }
+
+  fastReplay(p) {
+    this.requireHost(p);
+    if (this.phase !== 'summary') throw new GameError('bad_phase');
+    this.fast = true;
     this.broadcast();
   }
 
@@ -548,6 +557,7 @@ export class Room {
       s.summary = {
         score,
         maxScore: max * this.tasks.length,
+        fast: !!this.fast,
         reactions: cfg.summaryReactions,
         tasks: this.tasks.map(({ id, authorId, left, right, clue, target, result, reactions }) => ({
           id, authorId, left, right, clue, target, result,

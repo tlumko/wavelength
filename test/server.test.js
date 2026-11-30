@@ -440,3 +440,27 @@ test('competitive mode: personal scores, author gets half per guesser', async ()
     await closeAll(ctx, clients);
   }
 });
+
+test('host can speed up the summary replay for everyone; new game resets it', async () => {
+  const ctx = await setup();
+  const clients = await lobby(ctx, ['Anna', 'Bob', 'Cleo']);
+  const [host, bob] = clients;
+  try {
+    await host.expectError({ t: 'fast' }, 'bad_phase');
+    host.send({ t: 'start' });
+    await waitAll(clients, (c) => c.state.phase === 'writing');
+    for (const c of clients) c.send({ t: 'submit', clues: ['', '', ''] });
+    await waitAll(clients, (c) => c.state.phase === 'summary' && c.state.summary.fast === false);
+    await bob.expectError({ t: 'fast' }, 'not_host');
+    host.send({ t: 'fast' });
+    await waitAll(clients, (c) => c.state.summary?.fast === true);
+    host.send({ t: 'new_game' });
+    await waitAll(clients, (c) => c.state.phase === 'lobby');
+    host.send({ t: 'start' });
+    await waitAll(clients, (c) => c.state.phase === 'writing');
+    for (const c of clients) c.send({ t: 'submit', clues: ['', '', ''] });
+    await waitAll(clients, (c) => c.state.phase === 'summary' && c.state.summary.fast === false);
+  } finally {
+    await closeAll(ctx, clients);
+  }
+});

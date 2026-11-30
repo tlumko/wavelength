@@ -15,6 +15,7 @@ import {
   forceAdvance,
   react,
   newGame,
+  fastReplay,
   showToast,
   serverNow,
 } from './net.js';
@@ -512,7 +513,8 @@ function Reveal({ g }) {
 
 // ---------- Summary ----------
 
-const REPLAY_STEP_MS = 4000;
+const REPLAY_STEP_MS = 3500;
+const FAST_STEP_MS = 350;
 const REPLAY_FADE_MS = 450;
 const VERDICT_MARKS = [25, 50, 70, 90];
 
@@ -551,16 +553,18 @@ function Summary({ g }) {
   const done = step >= tasks.length;
   const t = done ? null : tasks[step];
 
+  const fast = !!sm.fast;
+
   useEffect(() => {
     if (done) return;
     setLeaving(false);
-    const out = setTimeout(() => setLeaving(true), REPLAY_STEP_MS - REPLAY_FADE_MS);
-    const next = setTimeout(() => setStep(step + 1), REPLAY_STEP_MS);
+    const out = !fast && setTimeout(() => setLeaving(true), REPLAY_STEP_MS - REPLAY_FADE_MS);
+    const next = setTimeout(() => setStep(step + 1), fast ? FAST_STEP_MS : REPLAY_STEP_MS);
     return () => {
       clearTimeout(out);
       clearTimeout(next);
     };
-  }, [step]);
+  }, [step, fast]);
 
   const comp = isComp(g);
   const pointsOf = (x) => (!x.result ? 0 : comp ? (x.result.scores || {})[x.authorId] || 0 : x.result.points);
@@ -569,10 +573,23 @@ function Summary({ g }) {
   const score = shown.reduce((s, x) => s + pointsOf(x), 0);
   const pct = sm.maxScore ? Math.round((sm.score / sm.maxScore) * 100) : 0;
   const res = t && t.result;
+  const running = (id) => shown.reduce((s, x) => s + ((x.result && x.result.scores) || {})[id] || 0, 0);
+  const top = Math.max(1, ...board.map((p) => p.score));
 
-  return html`<main class="screen summary">
-    ${comp
-      ? html`<section class="card">
+  return html`<main class=${'screen summary' + (fast ? ' fast' : '')}>
+    ${comp && !done
+      ? html`<section class="card pgauges" role="group" aria-label="Бали гравців">
+          ${(g.players || []).map((p) => {
+            const v = running(p.id);
+            return html`<div key=${p.id} class="pgauge">
+              <b>${v}</b>
+              <div class="pgauge-track"><i style=${{ height: (v / top) * 100 + '%', background: colorOf(p.color) }}></i></div>
+              <${Avatar} name=${p.name} color=${p.color} small />
+            </div>`;
+          })}
+        </section>`
+      : comp
+      ? html`<section class="card fade-in">
           <h2>Таблиця лідерів</h2>
           <ol class="players">
             ${board.map(
@@ -598,7 +615,7 @@ function Summary({ g }) {
       </div>`}
       ${t &&
       html`<section class=${'card task-sum fade-in' + (leaving ? ' fade-away' : '')} key=${t.id}>
-        <${ClueReactions} events=${t.events} />
+        ${!fast && html`<${ClueReactions} events=${t.events} />`}
         <${Dial}
           zones=${cfg.zones}
           target=${typeof t.target === 'number' ? t.target : null}
@@ -618,6 +635,7 @@ function Summary({ g }) {
     </div>
     <${Reactions} list=${sm.reactions} />
     <section class="actions">
+      ${isHost(g) && !done && !fast && html`<button class="btn" onClick=${fastReplay}>Прискорити повтор</button>`}
       ${isHost(g) && html`<button class="btn btn-primary" onClick=${newGame}>Нова гра</button>`}
       <${LeaveButton} />
     </section>

@@ -206,18 +206,24 @@ function scheduleReconnect() {
 
 function clearSession(noticeText) {
   detach();
+  // drop the dead room's /#code so Home doesn't prefill it
+  try {
+    if (state.session && readHashCode() === state.session.code) history.replaceState(null, '', location.pathname + location.search);
+  } catch (_) {}
   if (retryTimer) {
     clearTimeout(retryTimer);
     retryTimer = null;
   }
   attempt = 0;
   lsDel(SESSION_KEY);
-  setState({ session: null, game: null, conn: 'idle', offset: 0, notice: noticeText ? { text: noticeText } : null });
+  setState({ session: null, game: null, conn: 'idle', offset: 0, prefill: readHashCode(), notice: noticeText ? { text: noticeText } : null });
 }
+
+const ROOM_GONE = 'Кімнату не знайдено або гру завершено.';
 
 function handleClose(code) {
   if (code === 4000) return clearSession('Кімнату закрито: гру завершено через неактивність.');
-  if (code === 4003) return clearSession('Кімнату не знайдено або гру завершено.');
+  if (code === 4003) return clearSession(ROOM_GONE);
   if (code === 4001) {
     setState({
       conn: 'replaced',
@@ -259,6 +265,8 @@ function handleMessage(m) {
       flyEmoji(m.emoji);
       break;
     case 'error':
+      // proxies may drop the 4003 close code, so don't rely on handleClose alone
+      if (m.code === 'bad_session') return clearSession(ROOM_GONE);
       showToast(errorText(m.code));
       break;
     default:
@@ -386,6 +394,7 @@ export const advance = () => act({ t: 'advance' });
 export const forceAdvance = () => act({ t: 'advance', force: true });
 export const react = (emoji) => rawSend({ t: 'react', emoji });
 export const newGame = () => act({ t: 'new_game' });
+export const fastReplay = () => act({ t: 'fast' });
 export function leaveRoom() {
   rawSend({ t: 'leave' });
   clearSession(null);

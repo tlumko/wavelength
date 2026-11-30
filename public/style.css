@@ -230,6 +230,13 @@ input.code-input { text-align: center; letter-spacing: 6px; font-weight: 800; fo
 .vgauge-mark { position: absolute; left: 0; right: 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.4); font-size: 0.62rem; line-height: 1.2; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); text-align: center; white-space: nowrap; pointer-events: none; }
 .step-points { display: inline-block; color: var(--accent); }
 .replay .final { flex: 1; justify-content: center; }
+.summary.fast .fade-in { animation-duration: 0.15s; }
+.pgauges { flex-direction: row; justify-content: center; align-items: flex-end; gap: 4px; padding: 10px 8px; }
+.pgauge { flex: 0 1 40px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pgauge b { font-size: 0.85rem; }
+.pgauge-track { position: relative; width: 100%; max-width: 28px; height: 110px; border-radius: 6px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.pgauge-track i { position: absolute; left: 0; right: 0; bottom: 0; transition: height 0.5s cubic-bezier(0.2, 1.2, 0.4, 1); }
+.summary.fast .pgauge-track i { transition-duration: 0.2s; }
 .big-verdict { font-size: 2rem; font-weight: 800; }
 
 /* banner, notice, toast */
@@ -275,7 +282,7 @@ input.code-input { text-align: center; letter-spacing: 6px; font-weight: 800; fo
   .fly { animation: fade-out 2s forwards; }
   .flames { animation: fade-out 2.2s forwards; }
   .flames i { animation: none; }
-  .vgauge-bands { transition: none; }
+  .vgauge-bands, .pgauge-track i { transition: none; }
   .fade-in { animation-name: fade-plain-in; }
   .fade-away { animation-name: fade-plain-out; }
   @keyframes fade-plain-in { from { opacity: 0; } }

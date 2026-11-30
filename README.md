@@ -42,8 +42,10 @@ Open two or more tabs, create a game in one and join with the 4-digit code (or t
 5. **Summary** – a replay: clues one by one (4 s each, small dial) fading in and out, stacking segments in the author's colour in a vertical score
    gauge marked at the verdict thresholds. Each clue replays with the reaction emojis it collected on its reveal screen (they fly up inside the card,
    like they did live); there are no emojis left for the final total + verdict. Players can send reactions from a fixed emoji set (`summaryReactions`)
-   throughout. Host can start a new game with the same players.
-   In competitive mode a leaderboard replaces the team score, gauge and verdict; the replay shows the author's points per clue.
+   throughout. Host can start a new game with the same players. The host can also tap "Прискорити повтор": the rest of the replay
+   runs at 0.3 s per clue for everyone.
+   In competitive mode each player gets their own vertical gauge (in their colour) that fills clue by clue during the replay, instead of
+   the team score, gauge and verdict; the replay shows the author's points per clue, and the leaderboard appears when the replay ends.
 
 The server is the single source of truth: it holds the room state, generates tasks, and sends each
 player a snapshot. Targets are only sent to the clue's author until the reveal, so there is nothing to
